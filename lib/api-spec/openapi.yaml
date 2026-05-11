@@ -3,13 +3,19 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SaaS Log Monitor API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: services
+    description: Monitored services
+  - name: logs
+    description: Log entries
+  - name: stats
+    description: Aggregated statistics
 paths:
   /healthz:
     get:
@@ -24,6 +30,227 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /services:
+    get:
+      operationId: listServices
+      tags: [services]
+      summary: List all monitored services
+      responses:
+        "200":
+          description: List of services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+    post:
+      operationId: createService
+      tags: [services]
+      summary: Create a new monitored service
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceInput"
+      responses:
+        "201":
+          description: Created service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+
+  /services/{id}:
+    get:
+      operationId: getService
+      tags: [services]
+      summary: Get a service by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteService
+      tags: [services]
+      summary: Delete a service
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /services/{id}/stats:
+    get:
+      operationId: getServiceStats
+      tags: [services]
+      summary: Get stats for a specific service
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Service stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceStats"
+
+  /logs:
+    get:
+      operationId: listLogs
+      tags: [logs]
+      summary: List logs with optional filters
+      parameters:
+        - name: serviceId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: level
+          in: query
+          schema:
+            type: ["string", "null"]
+            enum: [error, warn, info, debug, null]
+        - name: search
+          in: query
+          schema:
+            type: ["string", "null"]
+        - name: startTime
+          in: query
+          schema:
+            type: ["string", "null"]
+        - name: endTime
+          in: query
+          schema:
+            type: ["string", "null"]
+        - name: limit
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: offset
+          in: query
+          schema:
+            type: ["integer", "null"]
+      responses:
+        "200":
+          description: Paginated log list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogPage"
+
+  /logs/ingest:
+    post:
+      operationId: ingestLog
+      tags: [logs]
+      summary: Ingest a new log entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogInput"
+      responses:
+        "201":
+          description: Created log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Log"
+
+  /logs/{id}:
+    get:
+      operationId: getLog
+      tags: [logs]
+      summary: Get a single log entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Log"
+        "404":
+          description: Not found
+
+  /stats/overview:
+    get:
+      operationId: getOverviewStats
+      tags: [stats]
+      summary: Get high-level dashboard stats
+      responses:
+        "200":
+          description: Overview statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverviewStats"
+
+  /stats/volume:
+    get:
+      operationId: getVolumeStats
+      tags: [stats]
+      summary: Get log volume over time (hourly buckets)
+      parameters:
+        - name: hours
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: serviceId
+          in: query
+          schema:
+            type: ["integer", "null"]
+      responses:
+        "200":
+          description: Volume data points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VolumePoint"
+
+  /stats/errors:
+    get:
+      operationId: getRecentErrors
+      tags: [stats]
+      summary: Get recent error and warning summary
+      responses:
+        "200":
+          description: Recent errors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Log"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +261,136 @@ components:
       required:
         - status
 
+    Service:
+      type: object
+      required: [id, name, slug, apiKey, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        apiKey:
+          type: string
+        description:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    ServiceInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+
+    ServiceStats:
+      type: object
+      required: [serviceId, totalLogs, errorCount, warnCount, infoCount, debugCount, lastSeenAt]
+      properties:
+        serviceId:
+          type: integer
+        totalLogs:
+          type: integer
+        errorCount:
+          type: integer
+        warnCount:
+          type: integer
+        infoCount:
+          type: integer
+        debugCount:
+          type: integer
+        lastSeenAt:
+          type: ["string", "null"]
+
+    Log:
+      type: object
+      required: [id, serviceId, serviceName, level, message, timestamp]
+      properties:
+        id:
+          type: integer
+        serviceId:
+          type: integer
+        serviceName:
+          type: string
+        level:
+          type: string
+          enum: [error, warn, info, debug]
+        message:
+          type: string
+        timestamp:
+          type: string
+        traceId:
+          type: ["string", "null"]
+        metadata:
+          type: ["object", "null"]
+          additionalProperties: true
+
+    LogInput:
+      type: object
+      required: [serviceId, level, message]
+      properties:
+        serviceId:
+          type: integer
+        level:
+          type: string
+          enum: [error, warn, info, debug]
+        message:
+          type: string
+          minLength: 1
+        traceId:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+
+    LogPage:
+      type: object
+      required: [logs, total]
+      properties:
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Log"
+        total:
+          type: integer
+
+    OverviewStats:
+      type: object
+      required: [totalLogs, errorCount, warnCount, infoCount, debugCount, serviceCount, errorRate]
+      properties:
+        totalLogs:
+          type: integer
+        errorCount:
+          type: integer
+        warnCount:
+          type: integer
+        infoCount:
+          type: integer
+        debugCount:
+          type: integer
+        serviceCount:
+          type: integer
+        errorRate:
+          type: number
+
+    VolumePoint:
+      type: object
+      required: [hour, total, errorCount, warnCount, infoCount, debugCount]
+      properties:
+        hour:
+          type: string
+        total:
+          type: integer
+        errorCount:
+          type: integer
+        warnCount:
+          type: integer
+        infoCount:
+          type: integer
+        debugCount:
+          type: integer

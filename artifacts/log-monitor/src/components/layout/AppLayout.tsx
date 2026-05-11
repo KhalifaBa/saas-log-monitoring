@@ -1,0 +1,62 @@
+import { Link, useLocation } from "wouter";
+import { LayoutDashboard, List, Activity } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
+
+export function AppLayout({ children }: { children: React.ReactNode }) {
+  const [location] = useLocation();
+  const { data: health } = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), refetchInterval: 30000 }});
+
+  const isHealthy = health?.status === "ok";
+
+  const navItems = [
+    { href: "/", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/logs", label: "Log Stream", icon: List },
+    { href: "/services", label: "Services", icon: Activity },
+  ];
+
+  return (
+    <div className="flex h-screen w-full bg-background overflow-hidden selection:bg-primary/30">
+      {/* Sidebar */}
+      <aside className="w-64 border-r border-border bg-sidebar flex flex-col justify-between shrink-0">
+        <div className="p-4 flex flex-col gap-6">
+          <div className="flex items-center gap-2 px-2 py-2">
+            <div className="size-6 bg-primary rounded-sm flex items-center justify-center shadow-[0_0_12px_var(--color-primary)] opacity-90">
+              <Activity className="size-4 text-primary-foreground" />
+            </div>
+            <span className="font-bold tracking-tight text-sm text-sidebar-foreground">LOG_MONITOR</span>
+          </div>
+
+          <nav className="flex flex-col gap-1">
+            {navItems.map((item) => {
+              const active = location === item.href || (item.href !== "/" && location.startsWith(item.href));
+              return (
+                <Link key={item.href} href={item.href} className={cn(
+                  "flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors font-medium relative group overflow-hidden",
+                  active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                )}>
+                  {active && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full shadow-[0_0_8px_var(--color-primary)]" />}
+                  <item.icon className="size-4 relative z-10" />
+                  <span className="relative z-10">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-border">
+          <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground font-mono">
+            <div className={cn("size-2 rounded-full", isHealthy ? "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]" : "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]")} />
+            System {isHealthy ? "Operational" : "Degraded"}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.03] z-50 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] mix-blend-overlay"></div>
+        {children}
+      </main>
+    </div>
+  );
+}
