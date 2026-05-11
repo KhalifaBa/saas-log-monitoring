@@ -6,6 +6,7 @@ import {
   useListLogs, getListLogsQueryKey
 } from "@workspace/api-client-react";
 import { ArrowLeft, Server, Activity, AlertTriangle, AlertCircle, Search, Clock } from "lucide-react";
+import { IntegrationSnippets } from "@/components/IntegrationSnippets";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LevelBadge } from "@/components/LevelBadge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,19 +58,26 @@ export default function ServiceDetail() {
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden">
       <div className="p-6 pb-0 shrink-0 space-y-6">
-        <div className="flex items-center gap-4">
-          <Link href="/services">
-            <div className="size-8 flex items-center justify-center rounded-md border border-border bg-card hover:bg-muted transition-colors cursor-pointer">
-              <ArrowLeft className="size-4" />
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Link href="/services">
+              <div className="size-8 flex items-center justify-center rounded-md border border-border bg-card hover:bg-muted transition-colors cursor-pointer">
+                <ArrowLeft className="size-4" />
+              </div>
+            </Link>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+                <Server className="size-5 text-primary" />
+                {service.name}
+              </h1>
+              <p className="text-sm text-muted-foreground font-mono mt-1">{service.slug}</p>
             </div>
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-              <Server className="size-5 text-primary" />
-              {service.name}
-            </h1>
-            <p className="text-sm text-muted-foreground font-mono mt-1">{service.slug}</p>
           </div>
+          <IntegrationSnippets
+            serviceId={serviceId}
+            apiKey={service.apiKey}
+            serviceName={service.name}
+          />
         </div>
 
         <div className="grid gap-4 md:grid-cols-4">

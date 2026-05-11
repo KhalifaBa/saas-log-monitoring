@@ -24,7 +24,12 @@ export default function Landing() {
             </div>
             <span className="font-bold text-lg tracking-tight font-mono">LOG_MONITOR</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <Link href="/demo">
+              <Button variant="ghost" className="text-slate-300 hover:text-white hover:bg-slate-800 font-mono text-sm" data-testid="button-try-demo-nav">
+                Try Demo
+              </Button>
+            </Link>
             <Link href="/sign-in">
               <Button variant="ghost" className="text-slate-300 hover:text-white hover:bg-slate-800">
                 Sign In
@@ -58,6 +63,11 @@ export default function Landing() {
                 <Link href="/sign-up">
                   <Button size="lg" className="bg-cyan-500 text-slate-950 hover:bg-cyan-400 font-semibold h-12 px-8 w-full sm:w-auto shadow-[0_0_20px_rgba(6,182,212,0.4)] text-base">
                     Start for free <ArrowRight className="ml-2 size-4" />
+                  </Button>
+                </Link>
+                <Link href="/demo">
+                  <Button size="lg" variant="outline" className="border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10 h-12 px-8 w-full sm:w-auto text-base font-mono" data-testid="button-try-demo-hero">
+                    Try Demo
                   </Button>
                 </Link>
                 <Button size="lg" variant="outline" onClick={scrollToFeatures} className="border-slate-700 text-slate-300 hover:bg-slate-800 h-12 px-8 w-full sm:w-auto text-base">
