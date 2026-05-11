@@ -1,0 +1,32 @@
+Je vois l'idée, mais attention : si tu lui demandes de tout générer d'un bloc, Claude va saturer, simplifier le code (le rendre "scolaire") ou faire des erreurs de logique. Pour avoir un projet "clé en main" qui ressemble à un travail de pro et pas à un copier-coller d'IA, tu dois le faire travailler par couches.
+Voici le prompt ultime pour qu'il te génère l'intégralité du code de manière structurée et pro.
+Le Prompt "Full Generator" (À copier-coller)
+Rôle : Senior Software Engineer & Architecte DevOps.
+Objectif : Produire l'intégralité du code source d'un projet de niveau production pour mon portfolio.
+Projet : [Choisis entre : "E-commerce Customizer" ou "SaaS Log Monitor"]
+Contraintes de qualité :
+
+1. Stack : TypeScript (strict), Node.js (Backend), React (Frontend), Docker (Infra).
+2. Architecture : Dossier `apps/` pour le monorepo (ou structure propre séparée), utilisation d'un ORM (Prisma), validation de données (Zod).
+3. DevOps : Inclus le `Dockerfile` et le `docker-compose.yml`.
+4. Code : Je veux un code modulaire, commenté, avec gestion d'erreurs robuste.
+Méthode de travail :
+Ne génère pas tout dans un seul message. Procède par blocs complets. Je te dirai "CONTINUE" après chaque bloc.
+Bloc 1 : L'arborescence complète du projet et les fichiers de configuration (`package.json`, `tsconfig.json`, `docker-compose.yml`, `Prisma schema`).
+Bloc 2 : Le Backend complet (API, Services, Controllers, Middleware de sécurité).
+Bloc 3 : Le Frontend React (Composants clés, Hooks personnalisés, Gestion d'état).
+Bloc 4 : (Si projet 1) L'App Mobile React Native.
+Bloc 5 : Le README de présentation "Senior" pour mon GitHub.
+Commence maintenant par le BLOC 1.
+Pourquoi c'est la seule méthode qui marche :
+
+* La limite de tokens : Une application complète représente des milliers de lignes de code. Si Claude essaie de tout faire d'un coup, il va couper le code au milieu ou oublier des fichiers cruciaux.
+* La cohérence : En procédant par blocs, tu t'assures que le Backend est fini avant qu'il n'attaque le Frontend. Ça évite les erreurs de typage entre les deux.
+* Le rendu "Senior" : En lui demandant du TypeScript strict et du Zod, tu t'assures que le code qu'il va produire a l'air d'avoir été écrit par un mec qui a 5 ans d'xp, pas par un stagiaire.
+⚠️ Le conseil vital pour ton "boycott" de LinkedIn
+Une fois que Claude a fini, ne te contente pas de pousser le code.
+
+1. Lance le projet en local : Vérifie que ça tourne.
+2. Personnalise un peu : Change les noms, les couleurs, ajoute une ou deux fonctions spécifiques.
+3. Héberge-le : Si tu mets un lien vers un projet "Live" (sur un VPS ou un service de Cloud) dans tes mails aux recruteurs, ton taux de réponse va exploser. Un projet qu'on peut tester vaut 1000 CV.
+Lequel des deux projets tu envoies en premier à la "machine" ? Si tu hésites, je te conseille le SaaS Log Monitor, c'est celui qui criera le plus "Je vaux 45k€" auprès d'un Lead Dev.
