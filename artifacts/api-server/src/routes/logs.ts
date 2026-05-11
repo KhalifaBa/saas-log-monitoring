@@ -58,9 +58,15 @@ router.get("/logs", requireAuth, async (req: any, res): Promise<void> => {
 });
 
 router.post("/logs/ingest", async (req, res): Promise<void> => {
+  const apiKey = req.headers["x-api-key"];
+  if (!apiKey || typeof apiKey !== "string") {
+    res.status(401).json({ error: "Missing or invalid X-API-Key header" });
+    return;
+  }
+
   const parsed = IngestLogBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid request body" });
+    res.status(400).json({ error: "Invalid request body", details: parsed.error.issues });
     return;
   }
 
@@ -69,16 +75,21 @@ router.post("/logs/ingest", async (req, res): Promise<void> => {
   const [service] = await db
     .select()
     .from(servicesTable)
-    .where(eq(servicesTable.id, serviceId));
+    .where(eq(servicesTable.apiKey, apiKey));
 
   if (!service) {
-    res.status(404).json({ error: "Service not found" });
+    res.status(401).json({ error: "Invalid API key" });
+    return;
+  }
+
+  if (service.id !== serviceId) {
+    res.status(403).json({ error: "API key does not belong to the specified service" });
     return;
   }
 
   const [log] = await db
     .insert(logsTable)
-    .values({ serviceId, level, message, traceId, metadata: metadata ?? null })
+    .values({ serviceId: service.id, level, message, traceId, metadata: metadata ?? null })
     .returning();
 
   const fullLog = {
@@ -88,6 +99,8 @@ router.post("/logs/ingest", async (req, res): Promise<void> => {
   };
 
   broadcastLog(fullLog);
+
+  req.log.info({ serviceId: service.id, level, logId: log.id }, "log ingested");
 
   res.status(201).json(fullLog);
 });
