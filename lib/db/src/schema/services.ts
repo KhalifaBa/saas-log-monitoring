@@ -8,6 +8,7 @@ export const servicesTable = pgTable("services", {
   slug: text("slug").notNull().unique(),
   apiKey: text("api_key").notNull().unique(),
   description: text("description"),
+  userId: text("user_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

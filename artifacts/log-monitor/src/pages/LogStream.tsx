@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { format } from "date-fns";
 import { Search, Filter, Server, TerminalSquare } from "lucide-react";
 import { 
   useListLogs, 
   getListLogsQueryKey,
   useListServices,
-  getListServicesQueryKey
+  getListServicesQueryKey,
+  getGetOverviewStatsQueryKey,
+  getGetRecentErrorsQueryKey
 } from "@workspace/api-client-react";
 import { LevelBadge } from "@/components/LevelBadge";
 import { Input } from "@/components/ui/input";
@@ -14,12 +16,46 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebounce } from "@/hooks/use-debounce";
+import { useLogStream, LogEntry } from "@/hooks/useLogStream";
+import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
 
 export default function LogStream() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [level, setLevel] = useState<string>("all");
   const [serviceId, setServiceId] = useState<string>("all");
+
+  const [liveLogs, setLiveLogs] = useState<LogEntry[]>([]);
+
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const handleNewLog = useCallback((log: LogEntry) => {
+    // Check if the log matches current filters
+    const matchesLevel = level === "all" || log.level === level;
+    const matchesService = serviceId === "all" || log.serviceId === Number(serviceId);
+    const matchesSearch = !debouncedSearch || log.message.toLowerCase().includes(debouncedSearch.toLowerCase()) || (log.traceId && log.traceId.includes(debouncedSearch));
+
+    if (matchesLevel && matchesService && matchesSearch) {
+      setLiveLogs(prev => [log, ...prev].slice(0, 100)); // Keep last 100 live logs in memory
+    }
+
+    if (log.level === "error" || log.level === "warn") {
+      toast({
+        title: `New ${log.level} in ${log.serviceName}`,
+        description: log.message.substring(0, 50) + (log.message.length > 50 ? "..." : ""),
+        variant: log.level === "error" ? "destructive" : "default"
+      });
+    }
+
+    queryClient.invalidateQueries({ queryKey: getGetOverviewStatsQueryKey() });
+    if (log.level === "error") {
+      queryClient.invalidateQueries({ queryKey: getGetRecentErrorsQueryKey() });
+    }
+  }, [level, serviceId, debouncedSearch, toast, queryClient]);
+
+  useLogStream(handleNewLog);
 
   const { data: services } = useListServices({
     query: { queryKey: getListServicesQueryKey() }
@@ -35,9 +71,25 @@ export default function LogStream() {
   const { data: logPage, isLoading } = useListLogs(queryParams as any, {
     query: {
       queryKey: getListLogsQueryKey(queryParams as any),
-      refetchInterval: 5000,
+      refetchInterval: 10000,
     }
   });
+
+  // Reset live logs when filters change
+  useEffect(() => {
+    setLiveLogs([]);
+  }, [level, serviceId, debouncedSearch]);
+
+  const displayedLogs = [...liveLogs];
+  if (logPage?.logs) {
+    // Avoid duplicates
+    const liveIds = new Set(liveLogs.map(l => l.id));
+    for (const log of logPage.logs) {
+      if (!liveIds.has(log.id)) {
+        displayedLogs.push(log as any);
+      }
+    }
+  }
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -47,12 +99,12 @@ export default function LogStream() {
             <TerminalSquare className="size-5 text-primary" />
             Live Log Stream
           </h1>
-          <div className="text-xs font-mono text-muted-foreground flex items-center gap-2">
+          <div className="text-xs font-mono text-muted-foreground flex items-center gap-2 bg-slate-900/50 px-3 py-1 rounded-full border border-slate-800">
             <span className="relative flex size-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full size-2 bg-primary"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75"></span>
+              <span className="relative inline-flex rounded-full size-2 bg-green-500"></span>
             </span>
-            Polling active
+            <span className="text-green-500 font-semibold">LIVE</span>
           </div>
         </div>
 
@@ -64,11 +116,12 @@ export default function LogStream() {
               className="pl-9 bg-background/50 border-muted focus-visible:ring-primary/50"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              data-testid="input-search-logs"
             />
           </div>
 
           <Select value={level} onValueChange={setLevel}>
-            <SelectTrigger className="w-[140px] bg-background/50 border-muted">
+            <SelectTrigger className="w-[140px] bg-background/50 border-muted" data-testid="select-level">
               <Filter className="size-3.5 mr-2 text-muted-foreground" />
               <SelectValue placeholder="Level" />
             </SelectTrigger>
@@ -82,7 +135,7 @@ export default function LogStream() {
           </Select>
 
           <Select value={serviceId} onValueChange={setServiceId}>
-            <SelectTrigger className="w-[180px] bg-background/50 border-muted">
+            <SelectTrigger className="w-[180px] bg-background/50 border-muted" data-testid="select-service">
               <Server className="size-3.5 mr-2 text-muted-foreground" />
               <SelectValue placeholder="Service" />
             </SelectTrigger>
@@ -98,7 +151,7 @@ export default function LogStream() {
 
       <ScrollArea className="flex-1 p-0">
         <div className="p-4 space-y-1">
-          {isLoading ? (
+          {isLoading && displayedLogs.length === 0 ? (
             Array(10).fill(0).map((_, i) => (
               <div key={i} className="flex items-center gap-4 py-2 px-3 rounded-md border border-transparent">
                 <Skeleton className="h-5 w-14 rounded" />
@@ -107,7 +160,7 @@ export default function LogStream() {
                 <Skeleton className="h-4 w-24 rounded" />
               </div>
             ))
-          ) : logPage?.logs.length === 0 ? (
+          ) : displayedLogs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <div className="size-12 rounded-full bg-muted/50 flex items-center justify-center mb-4">
                 <Search className="size-6 text-muted-foreground" />
@@ -121,6 +174,7 @@ export default function LogStream() {
                   variant="outline" 
                   className="mt-4"
                   onClick={() => { setSearch(""); setLevel("all"); setServiceId("all"); }}
+                  data-testid="button-clear-filters"
                 >
                   Clear Filters
                 </Button>
@@ -128,10 +182,10 @@ export default function LogStream() {
             </div>
           ) : (
             <div className="font-mono text-sm">
-              {logPage?.logs.map((log) => (
+              {displayedLogs.map((log) => (
                 <div key={log.id} className="group flex items-start gap-4 py-2 px-3 rounded-md border border-transparent hover:bg-muted/30 hover:border-border/50 transition-colors">
                   <div className="pt-0.5 shrink-0">
-                    <LevelBadge level={log.level} />
+                    <LevelBadge level={log.level as any} />
                   </div>
                   <div className="pt-0.5 text-muted-foreground w-28 shrink-0 truncate" title={log.serviceName}>
                     {log.serviceName}

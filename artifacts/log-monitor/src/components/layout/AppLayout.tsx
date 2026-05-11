@@ -1,16 +1,20 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, List, Activity } from "lucide-react";
+import { LayoutDashboard, List, Activity, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
+import { useUser, useClerk } from "@clerk/react";
+import { Button } from "@/components/ui/button";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { data: health } = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), refetchInterval: 30000 }});
+  const { user } = useUser();
+  const clerk = useClerk();
 
   const isHealthy = health?.status === "ok";
 
   const navItems = [
-    { href: "/", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/logs", label: "Log Stream", icon: List },
     { href: "/services", label: "Services", icon: Activity },
   ];
@@ -29,7 +33,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
-              const active = location === item.href || (item.href !== "/" && location.startsWith(item.href));
+              const active = location === item.href || (item.href !== "/dashboard" && location.startsWith(item.href));
               return (
                 <Link key={item.href} href={item.href} className={cn(
                   "flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors font-medium relative group overflow-hidden",
@@ -44,7 +48,24 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="p-4 border-t border-border">
+        <div className="p-4 border-t border-border flex flex-col gap-4">
+          {user && (
+            <div className="flex flex-col gap-2">
+              <div className="px-2 text-xs text-muted-foreground truncate" title={user.primaryEmailAddress?.emailAddress}>
+                {user.primaryEmailAddress?.emailAddress}
+              </div>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="w-full justify-start text-muted-foreground hover:text-foreground"
+                onClick={() => clerk.signOut()}
+                data-testid="button-sign-out"
+              >
+                <LogOut className="mr-2 size-4" />
+                Sign out
+              </Button>
+            </div>
+          )}
           <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground font-mono">
             <div className={cn("size-2 rounded-full", isHealthy ? "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]" : "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]")} />
             System {isHealthy ? "Operational" : "Degraded"}

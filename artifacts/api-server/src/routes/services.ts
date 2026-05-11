@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { db, servicesTable, logsTable } from "@workspace/db";
-import { eq, desc, count, sql } from "drizzle-orm";
+import { eq, desc, count, sql, and } from "drizzle-orm";
 import { CreateServiceBody } from "@workspace/api-zod";
+import { requireAuth } from "../middlewares/requireAuth";
 import crypto from "crypto";
 
 const router = Router();
@@ -14,48 +15,67 @@ function generateApiKey(): string {
   return "lm_" + crypto.randomBytes(24).toString("hex");
 }
 
-router.get("/services", async (req, res) => {
+router.get("/services", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
   const services = await db
     .select()
     .from(servicesTable)
+    .where(eq(servicesTable.userId, userId))
     .orderBy(desc(servicesTable.createdAt));
   res.json(services.map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })));
 });
 
-router.post("/services", async (req, res) => {
+router.post("/services", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
   const parsed = CreateServiceBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
   const { name, description } = parsed.data;
-  const slug = generateSlug(name);
+  const baseSlug = generateSlug(name);
+  const slug = `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`;
   const apiKey = generateApiKey();
   const [service] = await db
     .insert(servicesTable)
-    .values({ name, slug, apiKey, description })
+    .values({ name, slug, apiKey, description, userId })
     .returning();
   res.status(201).json({ ...service, createdAt: service.createdAt.toISOString() });
 });
 
-router.get("/services/:id", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.get("/services/:id", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const [service] = await db.select().from(servicesTable).where(eq(servicesTable.id, id));
+  const [service] = await db
+    .select()
+    .from(servicesTable)
+    .where(and(eq(servicesTable.id, id), eq(servicesTable.userId, userId)));
   if (!service) { res.status(404).json({ error: "Not found" }); return; }
   res.json({ ...service, createdAt: service.createdAt.toISOString() });
 });
 
-router.delete("/services/:id", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.delete("/services/:id", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  await db.delete(servicesTable).where(eq(servicesTable.id, id));
+  await db.delete(servicesTable).where(and(eq(servicesTable.id, id), eq(servicesTable.userId, userId)));
   res.status(204).send();
 });
 
-router.get("/services/:id/stats", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.get("/services/:id/stats", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const [svc] = await db
+    .select()
+    .from(servicesTable)
+    .where(and(eq(servicesTable.id, id), eq(servicesTable.userId, userId)));
+  if (!svc) { res.status(404).json({ error: "Not found" }); return; }
 
   const [result] = await db
     .select({

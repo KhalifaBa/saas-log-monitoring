@@ -1,10 +1,13 @@
 import { Router } from "express";
 import { db, logsTable, servicesTable } from "@workspace/db";
-import { desc, count, sql, eq, gte } from "drizzle-orm";
+import { desc, count, sql, eq, and } from "drizzle-orm";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/stats/overview", async (req, res) => {
+router.get("/stats/overview", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
+
   const [logStats] = await db
     .select({
       totalLogs: count(),
@@ -13,11 +16,14 @@ router.get("/stats/overview", async (req, res) => {
       infoCount: sql<number>`count(*) filter (where ${logsTable.level} = 'info')`,
       debugCount: sql<number>`count(*) filter (where ${logsTable.level} = 'debug')`,
     })
-    .from(logsTable);
+    .from(logsTable)
+    .innerJoin(servicesTable, eq(logsTable.serviceId, servicesTable.id))
+    .where(eq(servicesTable.userId, userId));
 
   const [{ serviceCount }] = await db
     .select({ serviceCount: count() })
-    .from(servicesTable);
+    .from(servicesTable)
+    .where(eq(servicesTable.userId, userId));
 
   const total = Number(logStats.totalLogs);
   const errorCount = Number(logStats.errorCount);
@@ -34,15 +40,18 @@ router.get("/stats/overview", async (req, res) => {
   });
 });
 
-router.get("/stats/volume", async (req, res) => {
+router.get("/stats/volume", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
   const hours = parseInt((req.query.hours as string) ?? "24") || 24;
   const serviceId = req.query.serviceId ? parseInt(req.query.serviceId as string) : null;
 
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
 
-  const condition = serviceId != null
-    ? sql`${logsTable.timestamp} >= ${since} and ${logsTable.serviceId} = ${serviceId}`
-    : sql`${logsTable.timestamp} >= ${since}`;
+  const conditions = [
+    sql`${logsTable.timestamp} >= ${since}`,
+    eq(servicesTable.userId, userId),
+  ];
+  if (serviceId != null) conditions.push(eq(logsTable.serviceId, serviceId));
 
   const rows = await db
     .select({
@@ -54,7 +63,8 @@ router.get("/stats/volume", async (req, res) => {
       debugCount: sql<number>`count(*) filter (where ${logsTable.level} = 'debug')`,
     })
     .from(logsTable)
-    .where(condition)
+    .innerJoin(servicesTable, eq(logsTable.serviceId, servicesTable.id))
+    .where(and(...conditions))
     .groupBy(sql`date_trunc('hour', ${logsTable.timestamp})`)
     .orderBy(sql`date_trunc('hour', ${logsTable.timestamp})`);
 
@@ -70,7 +80,9 @@ router.get("/stats/volume", async (req, res) => {
   );
 });
 
-router.get("/stats/errors", async (req, res) => {
+router.get("/stats/errors", requireAuth, async (req: any, res): Promise<void> => {
+  const userId = req.userId as string;
+
   const logs = await db
     .select({
       id: logsTable.id,
@@ -84,7 +96,12 @@ router.get("/stats/errors", async (req, res) => {
     })
     .from(logsTable)
     .innerJoin(servicesTable, eq(logsTable.serviceId, servicesTable.id))
-    .where(sql`${logsTable.level} in ('error', 'warn')`)
+    .where(
+      and(
+        sql`${logsTable.level} in ('error', 'warn')`,
+        eq(servicesTable.userId, userId),
+      )
+    )
     .orderBy(desc(logsTable.timestamp))
     .limit(20);
 

@@ -7,8 +7,22 @@ import { LevelBadge } from "@/components/LevelBadge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
+import { useLogStream } from "@/hooks/useLogStream";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 export default function Dashboard() {
+  const queryClient = useQueryClient();
+
+  const handleNewLog = useCallback((log: any) => {
+    queryClient.invalidateQueries({ queryKey: getGetOverviewStatsQueryKey() });
+    if (log.level === "error") {
+      queryClient.invalidateQueries({ queryKey: getGetRecentErrorsQueryKey() });
+    }
+  }, [queryClient]);
+
+  useLogStream(handleNewLog);
+
   const { data: stats, isLoading: statsLoading } = useGetOverviewStats({
     query: { queryKey: getGetOverviewStatsQueryKey(), refetchInterval: 30000 }
   });
@@ -18,7 +32,7 @@ export default function Dashboard() {
   });
 
   const { data: recentErrors, isLoading: errorsLoading } = useGetRecentErrors({
-    query: { queryKey: getGetRecentErrorsQueryKey(), refetchInterval: 10000 }
+    query: { queryKey: getGetRecentErrorsQueryKey(), refetchInterval: 30000 }
   });
 
   return (
