@@ -1,7 +1,7 @@
 import { useGetOverviewStats, getGetOverviewStatsQueryKey, useGetVolumeStats, getGetVolumeStatsQueryKey, useGetRecentErrors, getGetRecentErrorsQueryKey } from "@workspace/api-client-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { format } from "date-fns";
-import { Activity, AlertCircle, AlertTriangle, Layers, Zap } from "lucide-react";
+import { Activity, AlertCircle, AlertTriangle, Crown, Layers, Zap } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LevelBadge } from "@/components/LevelBadge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -10,6 +10,8 @@ import { Link } from "wouter";
 import { useLogStream } from "@/hooks/useLogStream";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { Button } from "@/components/ui/button";
+import { usePlanLimits } from "@/hooks/useSubscriptionStatus";
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
@@ -35,8 +37,38 @@ export default function Dashboard() {
     query: { queryKey: getGetRecentErrorsQueryKey(), refetchInterval: 30000 }
   });
 
+  const { logAtLimit, logNearLimit, logUsagePct, logsThisMonth, logLimit, isPro } = usePlanLimits();
+
   return (
     <div className="flex-1 overflow-auto p-6 space-y-6">
+      {/* Quota banners */}
+      {logAtLimit && (
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm">
+          <div className="flex items-center gap-3 text-red-300">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span><strong>Monthly log quota reached</strong> — new logs will be rejected until you upgrade or next month begins.</span>
+          </div>
+          <Link href="/settings">
+            <Button size="sm" className="h-7 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold gap-1.5 shrink-0">
+              <Crown className="size-3" /> Upgrade
+            </Button>
+          </Link>
+        </div>
+      )}
+      {logNearLimit && !logAtLimit && (
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm">
+          <div className="flex items-center gap-3 text-amber-300">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span>
+              You've used <strong>{logsThisMonth.toLocaleString()}</strong> of <strong>{logLimit?.toLocaleString()}</strong> logs this month ({logUsagePct}%).
+            </span>
+          </div>
+          <Link href="/settings">
+            <Button size="sm" variant="outline" className="h-7 border-amber-500/40 text-amber-300 hover:bg-amber-500/10 shrink-0">View plans</Button>
+          </Link>
+        </div>
+      )}
+
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight">Overview</h1>
         <p className="text-muted-foreground text-sm">Real-time service health and log volume.</p>

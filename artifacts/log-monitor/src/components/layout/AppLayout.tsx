@@ -1,17 +1,20 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, List, Activity, LogOut, Settings } from "lucide-react";
+import { LayoutDashboard, List, Activity, LogOut, Settings, Crown, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
 import { useUser, useClerk } from "@clerk/react";
 import { Button } from "@/components/ui/button";
+import { usePlanLimits } from "@/hooks/useSubscriptionStatus";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { data: health } = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), refetchInterval: 30000 }});
   const { user } = useUser();
   const clerk = useClerk();
+  const { isPro, serviceAtLimit, logAtLimit, logNearLimit, serviceNearLimit } = usePlanLimits();
 
   const isHealthy = health?.status === "ok";
+  const showUpgradeNudge = !isPro && (serviceAtLimit || logAtLimit || serviceNearLimit || logNearLimit);
 
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -49,15 +52,35 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="p-4 border-t border-border flex flex-col gap-4">
+        <div className="p-4 border-t border-border flex flex-col gap-3">
+          {/* Upgrade nudge — shown when near/at any limit */}
+          {showUpgradeNudge && (
+            <Link href="/settings">
+              <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3 cursor-pointer hover:bg-cyan-500/10 transition-colors">
+                <div className="flex items-center gap-2 mb-1.5">
+                  <Zap className="size-3.5 text-cyan-400" />
+                  <span className="text-xs font-semibold text-cyan-300">
+                    {serviceAtLimit || logAtLimit ? "Limit reached" : "Approaching limit"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Upgrade to Pro for unlimited services, logs & 90-day retention.
+                </p>
+                <div className="mt-2 flex items-center gap-1 text-xs text-cyan-400 font-medium">
+                  <Crown className="size-3" /> $29/month →
+                </div>
+              </div>
+            </Link>
+          )}
+
           {user && (
             <div className="flex flex-col gap-2">
               <div className="px-2 text-xs text-muted-foreground truncate" title={user.primaryEmailAddress?.emailAddress}>
                 {user.primaryEmailAddress?.emailAddress}
               </div>
-              <Button 
-                variant="ghost" 
-                size="sm" 
+              <Button
+                variant="ghost"
+                size="sm"
                 className="w-full justify-start text-muted-foreground hover:text-foreground"
                 onClick={() => clerk.signOut()}
                 data-testid="button-sign-out"

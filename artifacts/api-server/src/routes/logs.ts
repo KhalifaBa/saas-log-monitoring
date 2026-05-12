@@ -4,6 +4,7 @@ import { eq, desc, and, gte, lte, ilike, count } from "drizzle-orm";
 import { IngestLogBody, ListLogsQueryParams } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { broadcastLog } from "../lib/ws";
+import { checkLogQuota } from "../lib/quota";
 
 const router = Router();
 
@@ -19,7 +20,7 @@ router.get("/logs", requireAuth, async (req: any, res): Promise<void> => {
 
   const conditions = [eq(servicesTable.userId, userId)];
   if (serviceId != null) conditions.push(eq(logsTable.serviceId, serviceId));
-  if (level != null) conditions.push(eq(logsTable.level, level as string));
+  if (level != null) conditions.push(eq(logsTable.level, level as "error" | "warn" | "info" | "debug"));
   if (search) conditions.push(ilike(logsTable.message, `%${search}%`));
   if (startTime) conditions.push(gte(logsTable.timestamp, new Date(startTime)));
   if (endTime) conditions.push(lte(logsTable.timestamp, new Date(endTime)));
@@ -85,6 +86,22 @@ router.post("/logs/ingest", async (req, res): Promise<void> => {
   if (service.id !== serviceId) {
     res.status(403).json({ error: "API key does not belong to the specified service" });
     return;
+  }
+
+  if (service.userId) {
+    const quota = await checkLogQuota(service.userId);
+    if (!quota.allowed) {
+      res.status(402).json({
+        error: "Monthly log quota reached",
+        code: "QUOTA_LOGS",
+        detail: `Your Starter plan allows ${quota.limit.toLocaleString()} logs/month. You've used ${quota.count.toLocaleString()}. Upgrade to Pro for unlimited ingestion.`,
+        upgradeUrl: "/settings",
+        current: quota.count,
+        limit: quota.limit,
+        plan: quota.plan,
+      });
+      return;
+    }
   }
 
   const [log] = await db

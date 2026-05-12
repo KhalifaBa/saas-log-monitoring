@@ -64,7 +64,7 @@ router.get("/subscription/status", requireAuth, async (req: any, res): Promise<v
   let plan: "starter" | "pro" = "starter";
   if (sub && sub.status === "active") plan = "pro";
 
-  const [logCount] = await db.execute(
+  const logResult = await db.execute(
     sql`
       SELECT COUNT(*) as count FROM logs l
       JOIN services s ON s.id = l.service_id
@@ -73,9 +73,11 @@ router.get("/subscription/status", requireAuth, async (req: any, res): Promise<v
     `
   );
 
-  const [serviceCount] = await db.execute(
+  const serviceResult = await db.execute(
     sql`SELECT COUNT(*) as count FROM services WHERE user_id = ${userId}`
   );
+
+  const periodEnd = sub ? (sub as any).current_period_end : null;
 
   res.json({
     plan,
@@ -83,13 +85,13 @@ router.get("/subscription/status", requireAuth, async (req: any, res): Promise<v
       ? {
           id: sub.id,
           status: sub.status,
-          currentPeriodEnd: new Date(sub.current_period_end * 1000).toISOString(),
+          currentPeriodEnd: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
           cancelAtPeriodEnd: sub.cancel_at_period_end,
         }
       : null,
     usage: {
-      logsThisMonth: Number((logCount as any).rows?.[0]?.count ?? 0),
-      serviceCount: Number((serviceCount as any).rows?.[0]?.count ?? 0),
+      logsThisMonth: Number(logResult.rows[0]?.count ?? 0),
+      serviceCount: Number(serviceResult.rows[0]?.count ?? 0),
     },
     limits: PLANS[plan],
   });

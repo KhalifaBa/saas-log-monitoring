@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { format } from "date-fns";
-import { Plus, Trash2, Key, Server, Settings2 } from "lucide-react";
-import { 
+import { Plus, Trash2, Key, Server, Settings2, Crown, AlertTriangle, Zap } from "lucide-react";
+import {
   useListServices, getListServicesQueryKey,
   useCreateService,
   useDeleteService
@@ -27,6 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { usePlanLimits } from "@/hooks/useSubscriptionStatus";
 
 export default function Services() {
   const queryClient = useQueryClient();
@@ -40,6 +41,8 @@ export default function Services() {
     query: { queryKey: getListServicesQueryKey() }
   });
 
+  const { serviceCount, serviceLimit, serviceAtLimit, serviceNearLimit, serviceUsagePct, isPro } = usePlanLimits();
+
   const createMutation = useCreateService({
     mutation: {
       onSuccess: (data) => {
@@ -50,7 +53,14 @@ export default function Services() {
         toast({ title: "Service created", description: `${data.name} has been added.` });
       },
       onError: (err: any) => {
-        toast({ title: "Failed to create service", description: err.message, variant: "destructive" });
+        const isQuota = err?.response?.status === 402 || err?.detail?.includes?.("limit");
+        toast({
+          title: isQuota ? "Service limit reached" : "Failed to create service",
+          description: isQuota
+            ? "Upgrade to Pro for unlimited services."
+            : err.message,
+          variant: "destructive"
+        });
       }
     }
   });
@@ -79,81 +89,150 @@ export default function Services() {
 
   return (
     <div className="flex-1 overflow-auto p-6 space-y-6 bg-background">
+      {/* Quota banners */}
+      {serviceAtLimit && (
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm">
+          <div className="flex items-center gap-3 text-red-300">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span>
+              <strong>Service limit reached</strong> — your Starter plan supports {serviceLimit} services.
+            </span>
+          </div>
+          <Link href="/settings">
+            <Button size="sm" className="h-7 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold gap-1.5 shrink-0">
+              <Crown className="size-3" /> Upgrade to Pro
+            </Button>
+          </Link>
+        </div>
+      )}
+      {serviceNearLimit && !serviceAtLimit && (
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm">
+          <div className="flex items-center gap-3 text-amber-300">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span>
+              You've used {serviceCount} of {serviceLimit} services on your Starter plan.
+            </span>
+          </div>
+          <Link href="/settings">
+            <Button size="sm" variant="outline" className="h-7 border-amber-500/40 text-amber-300 hover:bg-amber-500/10 shrink-0">
+              View plans
+            </Button>
+          </Link>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-bold tracking-tight">Services</h1>
-          <p className="text-muted-foreground text-sm">Manage your monitored applications and API keys.</p>
+          <p className="text-muted-foreground text-sm">
+            Manage your monitored applications and API keys.
+            {!isPro && serviceLimit && (
+              <span className={`ml-2 font-mono text-xs px-1.5 py-0.5 rounded ${serviceAtLimit ? "bg-red-500/20 text-red-400" : serviceNearLimit ? "bg-amber-500/20 text-amber-400" : "bg-muted text-muted-foreground"}`}>
+                {serviceCount}/{serviceLimit} services
+              </span>
+            )}
+          </p>
         </div>
 
-        <Dialog open={createOpen} onOpenChange={(open) => {
-          setCreateOpen(open);
-          if (!open) setCreatedApiKey(null);
-        }}>
-          <DialogTrigger asChild>
-            <Button className="gap-2">
-              <Plus className="size-4" />
-              Add Service
+        {serviceAtLimit ? (
+          <Link href="/settings">
+            <Button className="gap-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold">
+              <Crown className="size-4" />
+              Upgrade to Add More
             </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-md">
-            {createdApiKey ? (
-              <div className="space-y-4">
-                <DialogHeader>
-                  <DialogTitle className="text-primary flex items-center gap-2">
-                    <Key className="size-5" />
-                    Service Created Successfully
-                  </DialogTitle>
-                  <DialogDescription>
-                    Please copy this API key now. You won't be able to see it again!
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="p-4 bg-muted/50 rounded-md border border-border">
-                  <code className="text-sm font-mono break-all text-primary-foreground select-all">{createdApiKey}</code>
-                </div>
-                <DialogFooter>
-                  <Button onClick={copyApiKey} variant="secondary" className="w-full">Copy to Clipboard</Button>
-                  <Button onClick={() => setCreateOpen(false)} className="w-full mt-2 sm:mt-0">Done</Button>
-                </DialogFooter>
-              </div>
-            ) : (
-              <form onSubmit={handleCreate}>
-                <DialogHeader>
-                  <DialogTitle>Create New Service</DialogTitle>
-                  <DialogDescription>
-                    Add a new application to monitor. We'll generate an API key for ingestion.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="name">Service Name</Label>
-                    <Input 
-                      id="name" 
-                      placeholder="e.g. payment-worker" 
-                      value={newServiceName}
-                      onChange={(e) => setNewServiceName(e.target.value)}
-                      autoFocus
-                    />
+          </Link>
+        ) : (
+          <Dialog open={createOpen} onOpenChange={(open) => {
+            setCreateOpen(open);
+            if (!open) setCreatedApiKey(null);
+          }}>
+            <DialogTrigger asChild>
+              <Button className="gap-2">
+                <Plus className="size-4" />
+                Add Service
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              {createdApiKey ? (
+                <div className="space-y-4">
+                  <DialogHeader>
+                    <DialogTitle className="text-primary flex items-center gap-2">
+                      <Key className="size-5" />
+                      Service Created Successfully
+                    </DialogTitle>
+                    <DialogDescription>
+                      Please copy this API key now. You won't be able to see it again!
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="p-4 bg-muted/50 rounded-md border border-border">
+                    <code className="text-sm font-mono break-all text-primary-foreground select-all">{createdApiKey}</code>
                   </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="desc">Description (Optional)</Label>
-                    <Textarea 
-                      id="desc" 
-                      placeholder="Handles Stripe webhooks..."
-                      value={newServiceDesc}
-                      onChange={(e) => setNewServiceDesc(e.target.value)}
-                    />
-                  </div>
+                  <DialogFooter>
+                    <Button onClick={copyApiKey} variant="secondary" className="w-full">Copy to Clipboard</Button>
+                    <Button onClick={() => setCreateOpen(false)} className="w-full mt-2 sm:mt-0">Done</Button>
+                  </DialogFooter>
                 </div>
-                <DialogFooter>
-                  <Button type="submit" disabled={!newServiceName || createMutation.isPending}>
-                    {createMutation.isPending ? "Creating..." : "Create Service"}
-                  </Button>
-                </DialogFooter>
-              </form>
-            )}
-          </DialogContent>
-        </Dialog>
+              ) : (
+                <form onSubmit={handleCreate}>
+                  <DialogHeader>
+                    <DialogTitle>Create New Service</DialogTitle>
+                    <DialogDescription>
+                      Add a new application to monitor. We'll generate an API key for ingestion.
+                      {serviceNearLimit && (
+                        <span className="block mt-2 text-amber-400 text-xs">
+                          ⚠ This will be your last service on the Starter plan.
+                        </span>
+                      )}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="name">Service Name</Label>
+                      <Input
+                        id="name"
+                        placeholder="e.g. payment-worker"
+                        value={newServiceName}
+                        onChange={(e) => setNewServiceName(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="desc">Description (Optional)</Label>
+                      <Textarea
+                        id="desc"
+                        placeholder="Handles Stripe webhooks..."
+                        value={newServiceDesc}
+                        onChange={(e) => setNewServiceDesc(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button type="submit" disabled={!newServiceName || createMutation.isPending}>
+                      {createMutation.isPending ? "Creating..." : "Create Service"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              )}
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
+
+      {/* Usage bar (starter only) */}
+      {!isPro && serviceLimit && serviceCount > 0 && (
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>Service usage</span>
+            <span className={serviceAtLimit ? "text-red-400" : serviceNearLimit ? "text-amber-400" : ""}>{serviceCount} / {serviceLimit}</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${serviceAtLimit ? "bg-red-500" : serviceNearLimit ? "bg-amber-400" : "bg-primary"}`}
+              style={{ width: `${serviceUsagePct}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {isLoading ? (
@@ -184,7 +263,7 @@ export default function Services() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction 
+                      <AlertDialogAction
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         onClick={() => deleteMutation.mutate({ id: service.id })}
                       >
@@ -194,7 +273,7 @@ export default function Services() {
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
-              
+
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-lg">
                   <Server className="size-4 text-primary" />
@@ -220,6 +299,24 @@ export default function Services() {
               </CardFooter>
             </Card>
           ))
+        )}
+
+        {/* Upgrade card when at limit */}
+        {serviceAtLimit && (
+          <Card className="border-dashed border-cyan-500/20 bg-cyan-500/5 flex flex-col items-center justify-center p-6 text-center gap-3">
+            <div className="size-10 rounded-full bg-cyan-500/10 flex items-center justify-center">
+              <Zap className="size-5 text-cyan-400" />
+            </div>
+            <div>
+              <p className="font-semibold text-sm text-cyan-300">Need more services?</p>
+              <p className="text-xs text-muted-foreground mt-1">Upgrade to Pro for unlimited services, logs, and 90-day retention.</p>
+            </div>
+            <Link href="/settings">
+              <Button size="sm" className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold gap-1.5">
+                <Crown className="size-3.5" /> Upgrade to Pro
+              </Button>
+            </Link>
+          </Card>
         )}
       </div>
     </div>

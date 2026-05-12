@@ -3,6 +3,7 @@ import { db, servicesTable, logsTable } from "@workspace/db";
 import { eq, desc, count, sql, and } from "drizzle-orm";
 import { CreateServiceBody } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
+import { checkServiceQuota } from "../lib/quota";
 import crypto from "crypto";
 
 const router = Router();
@@ -33,6 +34,21 @@ router.post("/services", requireAuth, async (req: any, res): Promise<void> => {
     return;
   }
   const { name, description } = parsed.data;
+
+  const quota = await checkServiceQuota(userId);
+  if (!quota.allowed) {
+    res.status(402).json({
+      error: "Service limit reached",
+      code: "QUOTA_SERVICES",
+      detail: `Your Starter plan allows ${quota.limit} services. You have ${quota.count}. Upgrade to Pro for unlimited services.`,
+      upgradeUrl: "/settings",
+      current: quota.count,
+      limit: quota.limit,
+      plan: quota.plan,
+    });
+    return;
+  }
+
   const baseSlug = generateSlug(name);
   const slug = `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`;
   const apiKey = generateApiKey();

@@ -10,7 +10,7 @@ export function getStripeClient(): Stripe {
         "STRIPE_SECRET_KEY environment variable is required but not set."
       );
     }
-    _client = new Stripe(secretKey, { apiVersion: "2025-04-30.basil" });
+    _client = new Stripe(secretKey, { apiVersion: "2026-04-22.dahlia" });
   }
   return _client;
 }
