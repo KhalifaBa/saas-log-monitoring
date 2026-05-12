@@ -15,6 +15,7 @@ import LogStream from "@/pages/LogStream";
 import Services from "@/pages/Services";
 import ServiceDetail from "@/pages/ServiceDetail";
 import Demo from "@/pages/Demo";
+import Settings from "@/pages/Settings";
 
 const queryClient = new QueryClient();
 
@@ -159,6 +160,13 @@ function MainRouter() {
         <ProtectedRoute>
           <AppLayout>
             <ServiceDetail />
+          </AppLayout>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/settings">
+        <ProtectedRoute>
+          <AppLayout>
+            <Settings />
           </AppLayout>
         </ProtectedRoute>
       </Route>

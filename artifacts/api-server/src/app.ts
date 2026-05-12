@@ -10,8 +10,35 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { getStripeClient, getWebhookSecret } from "./stripeClient";
 
 const app: Express = express();
+
+// Stripe webhook MUST be registered before express.json() — needs raw Buffer
+app.post(
+  "/api/stripe/webhook",
+  express.raw({ type: "application/json" }),
+  async (req, res) => {
+    const sig = req.headers["stripe-signature"];
+    if (!sig) {
+      res.status(400).json({ error: "Missing stripe-signature header" });
+      return;
+    }
+    try {
+      const stripe = getStripeClient();
+      const event = stripe.webhooks.constructEvent(
+        req.body as Buffer,
+        Array.isArray(sig) ? sig[0] : sig,
+        getWebhookSecret(),
+      );
+      logger.info({ type: event.type }, "stripe webhook received");
+      res.status(200).json({ received: true });
+    } catch (err: any) {
+      logger.error({ err: err.message }, "stripe webhook error");
+      res.status(400).json({ error: "Webhook error" });
+    }
+  },
+);
 
 app.use(
   pinoHttp({
